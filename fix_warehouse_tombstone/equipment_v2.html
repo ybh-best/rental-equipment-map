@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设备管理数据分析软件</title>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .drop-zone {
+            border: 2px dashed #ccc;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #007bff;
+            background-color: #f8f9fa;
+        }
+        .drop-zone p {
+            color: #666;
+            margin: 5px 0;
+        }
+        .file-meta {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #007bff;
+            word-break: break-all;
+        }
+        /* 全窗口拖拽提示层（pointer-events:none，不干扰 drop 事件） */
+        #dragMask {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            background: rgba(0,123,255,0.10);
+            border: 4px dashed #007bff;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            color: #007bff;
+            font-weight: bold;
+            pointer-events: none;
+        }
+        body.dragging #dragMask {
+            display: flex;
+        }
+        /* 微信下载引导层 */
+        #wxGuide {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 3000;
+            background: rgba(0,0,0,0.82);
+        }
+        #wxGuide.show { display: block; }
+        .wx-guide-box {
+            position: absolute;
+            top: 70px;
+            right: 18px;
+            left: 18px;
+            text-align: center;
+            color: #fff;
+        }
+        .wx-guide-arrow {
+            position: absolute;
+            top: -44px;
+            right: -6px;
+            font-size: 46px;
+            line-height: 1;
+            color: #7CFC00;
+        }
+        .wx-guide-title { font-size: 19px; margin: 0 0 12px; }
+        .wx-guide-step  { font-size: 20px; margin: 0 0 26px; color: #FFD34E; }
+        .wx-guide-desc  { font-size: 14px; color: #cfcfcf; line-height: 1.7; }
+        .wx-guide-close { margin-top: 40px; font-size: 13px; color: #9a9a9a; }
+        .btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 20px;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .btn:disabled {
+            background: #9cc3f0;
+            cursor: not-allowed;
+        }
+        .btn-success {
+            background: #28a745;
+        }
+        .btn-success:hover {
+            background: #218838;
+        }
+        .btn-success:disabled {
+            background: #8fd4a1;
+            cursor: not-allowed;
+        }
+        .btn-danger {
+            background: #dc3545;
+        }
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            display: none;
+            line-height: 1.8;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            display: block;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            display: block;
+        }
+        .status.warning {
+            background-color: #fff3cd;
+            color: #856404;
+            display: block;
+        }
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid #dee2e6;
+            margin-top: 30px;
+        }
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            font-size: 16px;
+        }
+        .tab.active {
+            border-bottom: 3px solid #007bff;
+            color: #007bff;
+            font-weight: bold;
+        }
+        .tab-content {
+            display: none;
+            margin-top: 20px;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #333;
+            font-weight: bold;
+        }
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-overlay.show {
+            display: flex;
+        }
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            position: relative;
+        }
+        .modal-close {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            font-size: 30px;
+            cursor: pointer;
+            color: #666;
+        }
+        .modal-close:hover {
+            color: #333;
+        }
+        .unmatched-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            background: #fff3cd;
+            margin: 10px 0;
+            border-radius: 5px;
+            gap: 10px;
+        }
+        .unmatched-item select, .unmatched-item input {
+            padding: 5px 10px;
+            border-radius: 3px;
+            border: 1px solid #ddd;
+            margin: 0 10px;
+        }
+        .unmatched-item.saved {
+            background: #d4edda;
+        }
+        .btn-small {
+            padding: 5px 15px;
+            font-size: 14px;
+            margin: 0;
+        }
+        .modal-tip {
+            font-size: 13px;
+            color: #856404;
+            margin-top: 10px;
+        }
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #007bff;
+            text-decoration: none;
+        }
+        .back-link:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-link">← 返回主页</a>
+        <h1>📦 设备管理数据分析软件</h1>
+
+        <div class="drop-zone" id="dropZone">
+            <div>📁</div>
+            <p>拖拽Excel文件到此处上传</p>
+            <p>或</p>
+            <span class="btn">选择文件</span>
+            <input type="file" id="fileInput" accept=".xlsx,.xls" style="display: none;">
+            <div class="file-meta" id="fileMeta"></div>
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <button class="btn btn-success" id="analyzeBtn" style="display: none;">开始分析</button>
+
+        <div class="tabs">
+            <button class="tab active" onclick="showTab('warehouse')">仓库管理</button>
+            <button class="tab" onclick="showTab('model')">型号高度管理</button>
+        </div>
+
+        <div class="tab-content active" id="warehouseTab">
+            <h2>仓库管理</h2>
+
+            <div class="form-group">
+                <label for="warehouseName">仓库名称：</label>
+                <input type="text" id="warehouseName" placeholder="输入仓库名称">
+            </div>
+            <button class="btn btn-success" onclick="addWarehouse()">添加仓库</button>
+
+            <table id="warehouseTable">
+                <thead>
+                    <tr>
+                        <th>仓库名称</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="warehouseTableBody">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="tab-content" id="modelTab">
+            <h2>型号高度管理</h2>
+
+            <div class="form-group">
+                <label for="modelName">型号名称：</label>
+                <input type="text" id="modelName" placeholder="输入设备型号">
+            </div>
+            <div class="form-group">
+                <label for="modelHeight">设备高度：</label>
+                <input type="text" id="modelHeight" placeholder="例如：10米, 20米">
+            </div>
+            <button class="btn btn-success" onclick="addModelHeight()">添加型号高度</button>
+
+            <div style="margin-top: 20px;">
+                <label for="heightMappingFile" class="btn btn-primary" style="display:inline-block;">📥 上传高度映射文件</label>
+                <input type="file" id="heightMappingFile" accept=".xlsx,.xls" style="display: none;">
+                <span id="uploadStatus" style="margin-left: 10px; color: #666;"></span>
+            </div>
+
+            <table id="modelHeightTable">
+                <thead>
+                    <tr>
+                        <th>型号</th>
+                        <th>高度</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="modelHeightTableBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="unmatchedModal">
+        <div class="modal">
+            <span class="modal-close" onclick="closeUnmatchedModal()">&times;</span>
+            <h2>🔍 发现未匹配型号</h2>
+            <p>直接输入型号对应的高度即可自动保存（仓库已按“存放仓库/位置”线索自动归入，无需处理）：</p>
+
+            <div id="unmatchedModels" style="margin-top: 20px;">
+                <h3>未匹配的型号：</h3>
+            </div>
+
+            <p class="modal-tip">未填写高度的型号对应设备将不计入报告，可稍后在“型号高度管理”中补录后重新分析。</p>
+            <button class="btn btn-success" id="confirmBtn" onclick="confirmAnalysis()" style="margin-top: 20px;">确认并生成报告</button>
+        </div>
+    </div>
+
+    <div id="dragMask">📥 松开鼠标上传 Excel 文件</div>
+
+    <!-- 微信内置浏览器无法直接下载 Excel，引导用户用 Safari 打开 -->
+    <div id="wxGuide">
+        <div class="wx-guide-box">
+            <div class="wx-guide-arrow">↗</div>
+            <p class="wx-guide-title">请点击右上角 <b>···</b></p>
+            <p class="wx-guide-step">选择「<b>在 Safari 中打开</b>」</p>
+            <p class="wx-guide-desc">Safari 打开后会自动打开 Excel，<br>可直接预览，也可保存，无需重新上传文件。</p>
+            <p class="wx-guide-close">轻点任意处关闭</p>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const statusDiv = document.getElementById('status');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const fileMeta = document.getElementById('fileMeta');
+        const confirmBtn = document.getElementById('confirmBtn');
+        const MAX_SIZE = 10 * 1024 * 1024;
+        let uploadedFilepath = null;
+        let busy = false;
+
+        // 仓库数据和型号高度数据
+        let warehouses = [];
+        let modelHeights = [];
+
+        // ---------- 工具函数 ----------
+        function esc(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+        }
+
+        function setStatus(html, type) {
+            statusDiv.className = 'status' + (type ? ' ' + type : '');
+            statusDiv.innerHTML = html;
+        }
+
+        function setBusy(b, btnText) {
+            busy = b;
+            analyzeBtn.disabled = b;
+            confirmBtn.disabled = b;
+            if (btnText) confirmBtn.textContent = btnText;
+            window.onbeforeunload = b ? function (e) { e.preventDefault(); e.returnValue = ''; } : null;
+        }
+
+        // ---------- 微信内置浏览器下载/预览引导 ----------
+        // 微信(iOS/安卓)的内置 WebView 不支持直接下载或预览 xlsx，点击只会显示空白页(null)。
+        // 策略：微信里把报告名写入当前网址的 hash，引导用户用 Safari 打开；
+        // Safari 打开同一网址后检测到 hash，自动预览或下载（无需重新上传/分析）。
+        function isWechat() {
+            return /MicroMessenger/i.test(navigator.userAgent);
+        }
+
+        document.addEventListener('click', function (e) {
+            const link = e.target.closest && e.target.closest('a[href^="/download/"], a[href^="/view/"]');
+            if (!link || !isWechat()) return; // 普通浏览器/Safari 走原生行为
+            e.preventDefault();
+            const href = link.getAttribute('href');
+            const isView = href.startsWith('/view/');
+            const fileToken = href.slice(isView ? '/view/'.length : '/download/'.length);
+            history.replaceState(null, '', '#' + (isView ? 'view' : 'report') + '=' + fileToken);
+            document.getElementById('wxGuide').classList.add('show');
+        });
+
+        document.getElementById('wxGuide').addEventListener('click', function () {
+            this.classList.remove('show');
+        });
+
+        (function autoOpenAfterBrowserJump() {
+            const m = location.hash.match(/^#(view|report)=(.+)$/);
+            if (m && !isWechat()) {
+                // 已在系统浏览器中打开：清理地址并自动预览(view)或下载(report)
+                history.replaceState(null, '', location.pathname);
+                window.location.href = (m[1] === 'view' ? '/view/' : '/download/') + m[2];
+            }
+        })();
+
+        // 初始化数据
+        function initData() {
+            loadWarehouses();
+            loadModelHeights();
+        }
+
+        // 加载仓库数据
+        async function loadWarehouses() {
+            try {
+                const response = await fetch('/api/warehouses');
+                warehouses = await response.json();
+                renderWarehouseTable();
+            } catch (error) {
+                console.error('加载仓库数据失败:', error);
+            }
+        }
+
+        // 渲染仓库表格
+        function renderWarehouseTable() {
+            const tbody = document.getElementById('warehouseTableBody');
+            tbody.innerHTML = '';
+            warehouses.forEach((wh, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${esc(wh['仓库名称'])}</td>
+                    <td>
+                        <button class="btn btn-danger btn-small" onclick="deleteWarehouse(${index})">删除</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // 加载型号高度数据
+        async function loadModelHeights() {
+            try {
+                const response = await fetch('/api/model_heights');
+                modelHeights = await response.json();
+                renderModelHeightTable();
+            } catch (error) {
+                console.error('加载型号高度数据失败:', error);
+            }
+        }
+
+        // 渲染型号高度表格
+        function renderModelHeightTable() {
+            const tbody = document.getElementById('modelHeightTableBody');
+            tbody.innerHTML = '';
+            modelHeights.forEach((mh, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${esc(mh['型号'])}</td>
+                    <td>${esc(mh['高度'])}</td>
+                    <td>
+                        <button class="btn btn-danger btn-small" onclick="deleteModelHeight(${index})">删除</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        initData();
+
+        // ---------- 拖拽上传 ----------
+        // 整窗拖拽：拖入 Excel 时全屏高亮；拖到区域外松开也能上传
+        let dragDepth = 0;
+        function hasFiles(e) {
+            return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+        }
+        window.addEventListener('dragenter', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            dragDepth++;
+            document.body.classList.add('dragging');
+        });
+        window.addEventListener('dragover', (e) => {
+            if (hasFiles(e)) e.preventDefault(); // 阻止浏览器直接打开文件
+        });
+        window.addEventListener('dragleave', (e) => {
+            if (!hasFiles(e)) return;
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) document.body.classList.remove('dragging');
+        });
+        window.addEventListener('drop', (e) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            dragDepth = 0;
+            document.body.classList.remove('dragging');
+            // 落在上传区内时由上传区自己的处理器处理，避免重复上传
+            if (e.target.closest && e.target.closest('#dropZone')) return;
+            const file = e.dataTransfer.files[0];
+            if (file) uploadFile(file);
+        });
+
+        dropZone.addEventListener('click', () => {
+            if (!busy) fileInput.click();
+        });
+        dropZone.addEventListener('dragover', (e) => e.preventDefault());
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (file) uploadFile(file);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) uploadFile(file);
+            // 允许重复选择同一个文件再次上传
+            e.target.value = '';
+        });
+
+        function validateFile(file) {
+            const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+            if (!['.xlsx', '.xls'].includes(ext)) {
+                setStatus('❌ 仅支持 xlsx / xls 格式的 Excel 文件', 'error');
+                return false;
+            }
+            if (file.size > MAX_SIZE) {
+                setStatus(`❌ 文件过大（${formatSize(file.size)}），最大支持 10MB`, 'error');
+                return false;
+            }
+            return true;
+        }
+
+        function uploadFile(file) {
+            if (busy) return;
+            if (!validateFile(file)) return;
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            setBusy(true);
+            setStatus('⏳ 正在上传文件...', 'success');
+            fileMeta.textContent = `📄 ${file.name}（${formatSize(file.size)}）`;
+
+            fetch('/upload', { method: 'POST', body: formData })
+            .then(response => response.json())
+            .then(data => {
+                setBusy(false);
+                if (data.success) {
+                    uploadedFilepath = data.filepath;
+                    setStatus(`✅ 文件上传成功：${esc(data.filename)}，请点击“开始分析”`, 'success');
+                    analyzeBtn.style.display = 'inline-block';
+                    analyzeBtn.textContent = '开始分析';
+                } else {
+                    setStatus(`❌ 文件上传失败：${esc(data.message)}`, 'error');
+                }
+            })
+            .catch(error => {
+                setBusy(false);
+                setStatus(`❌ 文件上传失败：${esc(error.message)}`, 'error');
+            });
+        }
+
+        analyzeBtn.addEventListener('click', () => {
+            if (!uploadedFilepath || busy) return;
+
+            setBusy(true);
+            analyzeBtn.textContent = '分析中...';
+            setStatus('⏳ 正在分析文件...', 'success');
+
+            fetch('/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: uploadedFilepath })
+            })
+            .then(response => response.json())
+            .then(data => {
+                setBusy(false);
+                analyzeBtn.textContent = '开始分析';
+                if (data.success) {
+                    const models = (data.unmatched_models || []).filter(m => String(m).trim());
+                    // 仓库不再询问：后端按线索自动归入；仅新型号需要补录高度
+                    if (models.length > 0) {
+                        showUnmatchedModal(models);
+                    } else {
+                        confirmAnalysis();
+                    }
+                } else {
+                    setStatus(`❌ 分析失败：${esc(data.message)}`, 'error');
+                }
+            })
+            .catch(error => {
+                setBusy(false);
+                analyzeBtn.textContent = '开始分析';
+                setStatus(`❌ 分析失败：${esc(error.message)}`, 'error');
+            });
+        });
+
+        // ---------- 未匹配型号弹窗（仓库由后端按线索自动归入，不再询问） ----------
+        let unmatchedModelMappings = {};
+
+        function showUnmatchedModal(models) {
+            unmatchedModelMappings = {};
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = '确认并生成报告';
+
+            const modelsDiv = document.getElementById('unmatchedModels');
+            models = (models || []).filter(m => String(m).trim());
+
+            modelsDiv.innerHTML = '<h3>未匹配的型号（' + models.length + ' 个）：</h3>' + models.map(model => `
+                <div class="unmatched-item" data-model="${esc(model)}">
+                    <span>型号：${esc(model)}</span>
+                    <input type="text" class="model-height-input" placeholder="输入对应高度（例如 10米），回车提交">
+                </div>
+            `).join('');
+
+            document.getElementById('unmatchedModal').classList.add('show');
+        }
+
+        // 型号高度：输入即自动保存
+        document.getElementById('unmatchedModels').addEventListener('input', (e) => {
+            const item = e.target.closest('.unmatched-item[data-model]');
+            if (!item) return;
+            const model = item.dataset.model;
+            const val = e.target.value.trim();
+            if (val) {
+                unmatchedModelMappings[model] = val;
+                item.classList.add('saved');
+            } else {
+                delete unmatchedModelMappings[model];
+                item.classList.remove('saved');
+            }
+        });
+        // 型号输入框回车直接提交
+        document.getElementById('unmatchedModels').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                confirmAnalysis();
+            }
+        });
+
+        function closeUnmatchedModal() {
+            if (busy) return;
+            document.getElementById('unmatchedModal').classList.remove('show');
+        }
+
+        // Esc 关闭 / 点击遮罩关闭
+        document.getElementById('unmatchedModal').addEventListener('click', (e) => {
+            if (e.target.id === 'unmatchedModal') closeUnmatchedModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeUnmatchedModal();
+        });
+
+        function confirmAnalysis() {
+            if (busy || !uploadedFilepath) return;
+
+            // 弹窗打开时，若有型号未填高度，确认后仍可继续（这些设备不计入报告）
+            const modalOpen = document.getElementById('unmatchedModal').classList.contains('show');
+            if (modalOpen) {
+                const unsetModels = document.querySelectorAll('#unmatchedModels .unmatched-item:not(.saved)').length;
+                if (unsetModels > 0) {
+                    const msg = `还有 ${unsetModels} 个型号未填写高度。\n`
+                        + '未填写高度的设备将不计入报告，是否继续？';
+                    if (!confirm(msg)) return;
+                }
+            }
+
+            setBusy(true, '🏭 正在生成...');
+            setStatus('⏳ 正在生成分析报告...', 'success');
+
+            fetch('/confirm_analysis', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    filename: uploadedFilepath,
+                    model_mappings: unmatchedModelMappings,
+                    warehouse_mappings: {}
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                setBusy(false);
+                confirmBtn.textContent = '确认并生成报告';
+                if (data.success) {
+                    closeUnmatchedModal();
+                    const url = '/download/' + encodeURIComponent(data.output_file);
+                    const viewUrl = '/view/' + encodeURIComponent(data.output_file);
+                    let html = `✅ 分析报告生成成功！共 ${data.matched_count}/${data.total_count} 台设备计入报告。<br>`
+                        + `<a href="${viewUrl}" class="btn btn-primary" style="display: inline-block; text-decoration: none; margin-right: 8px;">👁 在线预览（iPhone 推荐）</a>`
+                        + `<a href="${url}" class="btn btn-success" style="display: inline-block; text-decoration: none;">📥 下载结果</a>`;
+                    const autoWh = data.auto_created_warehouses || [];
+                    if (autoWh.length > 0) {
+                        html += `<br><span style="color:#0c5460;">🏭 已按线索自动归入仓库：${autoWh.map(esc).join('、')}（已加入仓库管理）。</span>`;
+                    }
+                    if (data.unmatched_count > 0) {
+                        html += `<br><span style="color:#856404;">⚠️ 另有 ${data.unmatched_count} 台设备未匹配型号高度，未计入报告，请在“型号高度管理”中补录后重新分析。</span>`;
+                    }
+                    setStatus(html, 'success');
+                    loadWarehouses();
+                    loadModelHeights();
+                } else {
+                    setStatus(`❌ 生成报告失败：${esc(data.message)}`, 'error');
+                }
+            })
+            .catch(error => {
+                setBusy(false);
+                confirmBtn.textContent = '确认并生成报告';
+                setStatus(`❌ 生成报告失败：${esc(error.message)}`, 'error');
+            });
+        }
+
+        function showTab(tabName) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+            if (tabName === 'warehouse') {
+                document.querySelector('.tab:nth-child(1)').classList.add('active');
+                document.getElementById('warehouseTab').classList.add('active');
+            } else {
+                document.querySelector('.tab:nth-child(2)').classList.add('active');
+                document.getElementById('modelTab').classList.add('active');
+            }
+        }
+
+        async function addWarehouse() {
+            const name = document.getElementById('warehouseName').value.trim();
+
+            if (!name) {
+                alert('请输入仓库名称');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/warehouses', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ '仓库名称': name })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('warehouseName').value = '';
+                    loadWarehouses();
+                    // 手动添加会同时解除"删除拉黑"，恢复自动建仓
+                    if (data.message && data.message.includes('成功')) {
+                        setStatus('✅ ' + esc(data.message) + '（手动添加的仓库不会被删除记录拦截）', 'success');
+                        setTimeout(() => { statusDiv.innerHTML = ''; statusDiv.className = 'status'; }, 4000);
+                    }
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                console.error('添加仓库失败:', error);
+                alert('添加仓库失败');
+            }
+        }
+
+        async function deleteWarehouse(index) {
+            if (!confirm('确定要删除该仓库吗？\n\n删除后它会被记住，之后上传 Excel 分析时不会再被自动重建。\n（如果哪天需要它了，在下方输入同名仓库手动添加即可恢复）')) return;
+
+            try {
+                const response = await fetch(`/api/warehouses/${index}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    loadWarehouses();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                console.error('删除仓库失败:', error);
+                alert('删除仓库失败');
+            }
+        }
+
+        async function addModelHeight() {
+            const model = document.getElementById('modelName').value.trim();
+            const height = document.getElementById('modelHeight').value.trim();
+
+            if (!model || !height) {
+                alert('请输入型号和高度');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/model_heights', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ '型号': model, '高度': height })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('modelName').value = '';
+                    document.getElementById('modelHeight').value = '';
+                    loadModelHeights();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                console.error('添加型号高度失败:', error);
+                alert('添加型号高度失败');
+            }
+        }
+
+        async function deleteModelHeight(index) {
+            if (!confirm('确定要删除该型号吗？')) return;
+
+            try {
+                const response = await fetch(`/api/model_heights/${index}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    loadModelHeights();
+                } else {
+                    alert(data.message);
+                }
+            } catch (error) {
+                console.error('删除型号高度失败:', error);
+                alert('删除型号失败');
+            }
+        }
+
+        // 上传高度映射文件
+        document.getElementById('heightMappingFile').addEventListener('change', function(e) {
+            if (e.target.files.length > 0) {
+                uploadHeightMapping(e.target.files[0]);
+                e.target.value = '';
+            }
+        });
+
+        function uploadHeightMapping(file) {
+            const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+            if (!['.xlsx', '.xls'].includes(ext)) {
+                document.getElementById('uploadStatus').textContent = '❌ 仅支持 xlsx / xls 格式';
+                return;
+            }
+            const formData = new FormData();
+            formData.append('file', file);
+
+            document.getElementById('uploadStatus').textContent = '正在上传...';
+
+            fetch('/upload_height_mapping', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    document.getElementById('uploadStatus').textContent = '✅ ' + data.message;
+                    loadModelHeights();
+                } else {
+                    document.getElementById('uploadStatus').textContent = '❌ ' + data.message;
+                }
+                setTimeout(() => {
+                    document.getElementById('uploadStatus').textContent = '';
+                }, 5000);
+            })
+            .catch(error => {
+                document.getElementById('uploadStatus').textContent = '❌ 上传失败：' + error.message;
+            });
+        }
+    </script>
+</body>
+</html>
